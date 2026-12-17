@@ -13,7 +13,9 @@ caption = ""
 
 +++
 
-I developed this algorithm while working on profiling, stress testing, and negative testing. Suppose we want to send 1,000 requests, 300 of them negative, and spread the negative requests evenly throughout the test. Sending 300 negative requests followed by 700 positive ones would give us the right totals and a very different workload.
+I independently developed this algorithm around 2004–2005 while working on profiling, stress testing, and negative testing. Years later I learned that a nineteenth-century paper by E. B. Christoffel contains the same block-building idea, with the blocks read in the opposite direction.
+
+Suppose we want to send 1,000 requests, 300 of them negative, and spread the negative requests evenly throughout the test. Sending 300 negative requests followed by 700 positive ones would give us the right totals and a very different workload.
 
 Write a negative request as a `1` and a positive request as a `0`. Now the question is simple. How do we distribute $a$ ones among $n$ positions as evenly as possible?
 
@@ -134,11 +136,63 @@ In Python, `pd(a, n) == pd(a // d, n // d) * d`. Scaling both inputs by $d$ leav
 
 There can't be more identical copies. Their number would have to divide both the length and the number of ones.
 
+## Christoffel's seven ones in 24 positions
+
+In [*Observatio Arithmetica*](https://doi.org/10.1007/BF02420125), dated January 18, 1874, E. B. Christoffel asks a question about remainders. His second example on page 149 starts with 7. Keep adding 7, taking the remainder modulo 24 each time.
+
+```text
+7 14 21 4 11 18 1 8 15 22 5 12 19 2 9 16 23 6 13 20 3 10 17 0
+```
+
+Christoffel writes `c` when the next remainder is larger and `d` when it is smaller. The first three steps are `7 → 14 → 21 → 4`, so he starts with `ccd`. The last step takes us from 0 back to 7. If we write `0` for `c` and `1` for `d`, we can compare his period $P$ directly with the output of the Python code.
+
+```text
+Christoffel's P    001001000100 100010010010
+pd(7, 24)          100010010010 001001000100
+```
+
+Swap the two halves and the rows agree. That's a rotation by 12 positions. What surprised me more was how closely the **construction** matches the recursion.
+
+### Reading the blocks backward
+
+In [§§6–7 of the original paper](https://archive.org/download/crossref-pre-1909-scholarly-works/10.1007%252Fbf02419289.zip/10.1007%252Fbf02420125.pdf#page=4), Christoffel builds longer words from shorter ones using the coefficients of a continued fraction. For $7/24$ those coefficients come straight from the three divisions our code performs.
+
+```text
+24 = 3 × 7 + 3      pd(7, 24) calls pd(3, 7)
+ 7 = 2 × 3 + 1      pd(3, 7)  calls pd(1, 3)
+ 3 = 3 × 1 + 0      pd(1, 3)  calls pd(0, 1)
+```
+
+The quotients give $7/24 = 1/(3 + 1/(2 + 1/3))$. At a step with quotient $q$, a bit from the smaller problem selects a block of length $q$ or $q+1$. Here are the two rules in binary, with $0^k$ meaning $k$ zeros.
+
+| Bit | Christoffel's substitution | Block in `pd` |
+| --- | --- | --- |
+| `0` | $0^{q-1}1$ | $1 0^{q-1}$ |
+| `1` | $0^q 1$ | $1 0^q$ |
+
+For example, when $q=3$, Christoffel's blocks are `001` and `0001`. Mine are `100` and `1000`. Start both rules from the same single zero and expand as the recursive calls return.
+
+```text
+           Substitutions from 0       pd
+base       0                          0
+q = 3      001                        100
+q = 2      0101001                    1001010
+q = 3      001000100100010010010001   100010010010001001000100
+```
+
+Each row contains two words that are exact reversals. If the input bits arrive in reverse order, so do their blocks. Reversing each block as well reverses the entire word.
+
+The left column isolates the substitution rule. Christoffel uses a separate convention for assembling his period $P$, which is why the first comparison shows a rotation. Tom Brown gives the substitutions in modern notation in [*Descriptions of the Characteristic Sequence of an Irrational*](https://doi.org/10.4153/CMB-1993-003-6) (1993, p. 16, Definition 3 and Fact 1).
+
 ## Related work
 
-The same question comes up in music. Read a one as a drum stroke and a zero as a rest, and you get a *Euclidean rhythm*. Erik Bjorklund studied pulse scheduling in *The Theory of Rep-Rate Pattern Generation in the SNS Timing System* (2003). Godfried Toussaint connected this construction to traditional rhythms in *The Euclidean Algorithm Generates Traditional Musical Rhythms* (2005).
+John Ellis, Frank Ruskey, Joe Sawada and Jamie Simpson give a recursive construction for coprime parameters in [*Euclidean Strings*](https://www.socs.uoguelph.ca/~sawada/papers/euclid.pdf#page=5) (2003, Lemma 2). They use subtraction and two operations on strings of integers. A [preliminary version](https://webhome.cs.uvic.ca/~ruskey/Publications/Euclid/EuclidString.html) was presented in July 2000.
 
-In combinatorics on words, the floor differences above generate a *mechanical word*. For coprime counts, starting with the first difference from $i=0$ to $i=1$ gives a lower *Christoffel word*. A similar integer remainder trick appears in Bresenham's line drawing algorithm, where the decision is when to step along the other axis.
+Where I wanted to schedule requests, Erik Bjorklund wanted to schedule accelerator pulses. He described that problem in *The Theory of Rep-Rate Pattern Generation in the SNS Timing System* (2003, Los Alamos technical note SNS-NOTE-CNTRL-99). Read a one as a drum stroke and a zero as a rest, and you get a *Euclidean rhythm*. Godfried Toussaint explores this connection in [*The Euclidean Algorithm Generates Traditional Musical Rhythms*](https://cgm.cs.mcgill.ca/~godfried/publications/banff-extended.pdf) (2005).
+
+The same arithmetic decides when to step along the other axis while drawing a line on a pixel grid, or when to add an extra day to a calendar. See Mitchell Harris and Edward Reingold's [*Line Drawing, Leap Years, and Euclid*](https://reingold.co/bresenham.pdf) (2004).
+
+In combinatorics on words, the floor differences above generate a *mechanical word*. For coprime counts, starting with the first difference from $i=0$ to $i=1$ gives a lower *Christoffel word*.
 
 ## A slower version using subtraction
 
